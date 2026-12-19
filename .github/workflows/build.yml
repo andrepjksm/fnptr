@@ -59,7 +59,7 @@ jobs:
         run: |
           mkdir -p build/dexout
           cat > build/proguard.pro <<'EOF'
-          -keep class com.sahpoe.panel.MainActivity { public <init>(...); }
+          -keep,allowobfuscation class com.sahpoe.panel.MainActivity { public <init>(...); }
           EOF
           ls build/classes/com/sahpoe/panel/
           java -cp $ANDROID_HOME/build-tools/35.0.0/lib/d8.jar com.android.tools.r8.R8 \
