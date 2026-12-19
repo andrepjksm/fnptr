@@ -78,6 +78,16 @@ th{color:var(--mut);font-size:12px}.mono{font-family:ui-monospace,monospace}.pil
 <div class="row" style="margin-top:10px"><button id="btnGen" class="ghost auto">Generate acak</button><button id="btnAdd" class="auto">Simpan Key</button></div>
 <p class="small"><code>bind_id:""</code> = belum bind, sama bentuk RTDB lama. Device pertama yang Activate mengikat permanen. Tanpa secret hanya key baru yang lolos; timpa key terikat ditolak rules 401.</p></section>
 
+<section class="card"><h2>Bulk Generate Key</h2>
+<div class="row"><div><label>Jumlah key</label><input id="bulkN" type="number" min="1" max="500" value="10"></div>
+<div><label>Tanggal expired</label><input id="bulkE" type="date"></div>
+<div><label>Nama klien</label><input id="bulkName" placeholder="opsional"></div>
+<div><label>Payment</label><input id="bulkPay" placeholder="opsional"></div></div>
+<div class="row" style="margin-top:10px"><button id="btnBulk" class="auto">Generate + Simpan Massal</button><button id="btnBulkList" class="ghost auto">Tampilkan Hasil</button></div>
+<textarea id="bulkOut" readonly placeholder="Hasil bulk muncul di sini: satu key per baris. Pakai Salin Semua untuk ambil." style="margin-top:10px"></textarea>
+<div class="row" style="margin-top:8px"><button id="btnBulkCopy" class="ghost auto">Salin Semua Hasil</button><button id="btnBulkDl" class="ghost auto">Download .txt</button></div>
+<p class="small">Kode acak unik dicek ke server, tidak menimpa key terikat. Tulis massal pakai satu PATCH /keys.json supaya cepat. Wajib secret.</p></section>
+
 <section class="card"><h2>Daftar Keys <span id="kcount" class="pill">0</span></h2>
 <div class="row"><input id="q" placeholder="Cari kode / bind_id / nama…"><button id="btnRel" class="ghost auto">Reload</button></div>
 <div style="overflow:auto;margin-top:10px"><table><thead><tr><th>Key</th><th>Bind ID</th><th>Expired</th><th>Klien</th><th>Status</th><th>Aksi</th></tr></thead><tbody id="krows"></tbody></table></div></section>
@@ -191,7 +201,7 @@ function renderKeys(){
   $('krows').innerHTML=entries.map(([k,v])=>{
     const o=v&&typeof v==='object'?v:{};
     const [label,cls]=statusOf(o);
-    return `<tr><td class="mono"><b>${esc(k)}</b></td><td class="mono">${esc(o.bind_id||'—')}</td><td>${esc(o.expire_date||'—')}</td><td>${esc(o.client_name||'—')}${o.payment?`<div class="small">${esc(o.payment)}</div>`:''}</td><td><span class="pill ${cls}">${label}</span></td><td style="white-space:nowrap"><button class="okb" data-act="ext30" data-k="${esc(k)}">+30</button> <button class="okb" data-act="ext90" data-k="${esc(k)}">+90</button> <button class="ghost" data-act="extcustom" data-k="${esc(k)}">+Hari</button> <button class="ghost" data-act="copy" data-k="${esc(k)}">Salin</button> <button class="ghost" data-act="unbind" data-k="${esc(k)}">Unbind</button> <button class="danger" data-act="del" data-k="${esc(k)}">Hapus</button></td></tr>`;
+    return `<tr><td class="mono"><b>${esc(k)}</b></td><td class="mono">${esc(o.bind_id||'—')}</td><td>${esc(o.expire_date||'—')}</td><td>${esc(o.client_name||'—')}${o.payment?`<div class="small">${esc(o.payment)}</div>`:''}</td><td><span class="pill ${cls}">${label}</span></td><td style="white-space:nowrap"><button class="okb" data-act="ext1" data-k="${esc(k)}">+1 Hari</button> <button class="okb" data-act="ext7" data-k="${esc(k)}">+7 Hari</button> <button class="ghost" data-act="copy" data-k="${esc(k)}">Salin</button> <button class="ghost" data-act="unbind" data-k="${esc(k)}">Unbind</button> <button class="danger" data-act="del" data-k="${esc(k)}">Hapus</button></td></tr>`;
   }).join('')||'<tr><td colspan="6" class="small">Tidak ada key.</td></tr>';
 }
 function renderCfg(){
@@ -339,34 +349,75 @@ $('btnAdd').onclick=()=>guard(async()=>{
   const cur=await req('GET',`/keys/${k}.json`);
   if(cur&&typeof cur==='object'&&cur.bind_id){
     if(!secret()){alert(`Key ${k} sudah terikat (${cur.bind_id}). Tanpa secret tidak boleh timpa. Isi secret owner bila memang mau timpa.`);return;}
-    if(!confirm(`Key ${k} sudah terikat ke ${cur.bind_id}. Timpa? Bind lama hilang.`))return;
+    if(!await confirmAsk('Timpa Key Terikat',`Key ${k} sudah terikat ke ${cur.bind_id}. Timpa? Bind lama hilang.`))return;
   }
   if(cur&&typeof cur==='object'&&!cur.bind_id&&secret()){
-    if(!confirm(`Key ${k} sudah ada belum bind (expire ${cur.expire_date||'-'}). Timpa?`))return;
+    if(!await confirmAsk('Timpa Key',`Key ${k} sudah ada belum bind (expire ${cur.expire_date||'-'}). Timpa?`))return;
   }
   await req('PUT',`/keys/${k}.json`,{bind_id:'',expire_date:e,client_name:$('nn').value.trim(),payment:$('np').value.trim()});
   log(`Key ${k} disimpan, expire ${e}.`); await loadAll(true);
 });
 $('nk').addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();$('btnAdd').click();}});
+function randCode(){return String(Math.floor(100000+Math.random()*900000));}
+$('btnBulk').onclick=()=>guard(async()=>{
+  if(!needSecret())return;
+  const n=parseInt($('bulkN').value,10), e=$('bulkE').value||todayStr();
+  if(!n||n<1||n>500){alert('Jumlah wajib 1 sampai 500.');return;}
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(e)){alert('Tanggal expired wajib YYYY-MM-DD.');return;}
+  log(`Bulk: generate ${n} key…`);
+  const existing=await req('GET','/keys.json');
+  const taken=new Set(Object.keys(existing&&typeof existing==='object'?existing:{}));
+  const codes=[];
+  let guardN=0;
+  while(codes.length<n&&guardN<n*30+100){
+    guardN++;
+    const c=randCode();
+    if(taken.has(c)||codes.includes(c)) continue;
+    codes.push(c);
+  }
+  if(codes.length<n){alert('Gagal dapat kode unik cukup. Coba lagi.'); log('Bulk gagal: kode unik tidak cukup.'); return;}
+  const payload={};
+  for(const c of codes) payload[c]={bind_id:'',expire_date:e,client_name:$('bulkName').value.trim(),payment:$('bulkPay').value.trim()};
+  if(!await confirmAsk('Bulk Key',`Simpan ${codes.length} key baru?\nExpire: ${e}\nKode tidak menimpa key terikat.`)){log('Bulk dibatalkan.');return;}
+  log(`Bulk mengirim PATCH /keys.json (${codes.length} key) …`);
+  await req('PATCH','/keys.json',payload);
+  $('bulkOut').value=codes.join('\n');
+  log(`Bulk selesai: ${codes.length} key tersimpan. Hasil di kotak Bulk.`);
+  await loadAll(true);
+});
+$('btnBulkList').onclick=()=>guard(async()=>{
+  const root=await req('GET','/keys.json');
+  const entries=Object.entries(root&&typeof root==='object'?root:{}).sort((a,b)=>a[0].localeCompare(b[0]));
+  $('bulkOut').value=entries.map(([k,v])=>`${k}\t${(v&&v.expire_date)||''}\t${(v&&v.bind_id)||''}\t${(v&&v.client_name)||''}`).join('\n');
+  log(`Bulk list: ${entries.length} key ditampilkan (key\texpire\tbind_id\tclient_name).`);
+});
+$('btnBulkCopy').onclick=()=>guard(async()=>{
+  const t=$('bulkOut').value; if(!t.trim()){alert('Kotak hasil masih kosong. Generate / Tampilkan Hasil dulu.');return;}
+  await navigator.clipboard.writeText(t); log('Hasil bulk disalin ('+t.trim().split('\n').length+' baris).');
+});
+$('btnBulkDl').onclick=()=>{
+  const t=$('bulkOut').value; if(!t.trim()){alert('Kotak hasil masih kosong.');return;}
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([t],{type:'text/plain'}));
+  a.download='keys_sahpoe.txt'; a.click(); URL.revokeObjectURL(a.href);
+  log('Download keys_sahpoe.txt.');
+};
 $('krows').addEventListener('click',ev=>{
   const b=ev.target.closest('button'); if(!b)return; const k=b.dataset.k;
   guard(async()=>{
     if(b.dataset.act==='copy'){await navigator.clipboard.writeText(k);log('Key disalin: '+k);}
-    if(b.dataset.act==='ext30'||b.dataset.act==='ext90'||b.dataset.act==='extcustom'){
+    if(b.dataset.act==='ext1'||b.dataset.act==='ext7'){
       if(!needSecret())return;
       const cur=await req('GET',`/keys/${k}.json`);
       if(!cur||typeof cur!=='object'){alert('Key '+k+' tidak ditemukan. Reload dulu.');return;}
-      let days = b.dataset.act==='ext30'?30 : b.dataset.act==='ext90'?90 : 0;
-      if(b.dataset.act==='extcustom'){
-        const v=prompt(`Tambah berapa hari untuk key ${k}?\nExpire sekarang: ${cur.expire_date||'-'}\n(Hitung dari expire aktif, atau hari ini bila sudah lewat)`, '30');
-        if(v==null) return;
-        days=parseInt(v,10);
-        if(!days||days<1||days>3650){alert('Isi angka hari 1 sampai 3650.');return;}
-      }
+      const days = b.dataset.act==='ext1'?1:7;
       const newExp=extendDate(cur.expire_date,days);
-      if(!confirm(`Perpanjang key ${k} +${days} hari?\n${cur.expire_date||'-'} -> ${newExp}\nbind_id tetap: ${cur.bind_id||'(belum bind)'}`))return;
+      log(`Perpanjang diklik: ${k} +${days} hari — tunggu konfirmasi…`);
+      if(!await confirmAsk('Perpanjang Key',`Perpanjang key ${k} +${days} hari?\n${cur.expire_date||'-'} -> ${newExp}\nbind_id tetap: ${cur.bind_id||'(belum bind)'}`)){log('Perpanjang dibatalkan: '+k);return;}
+      log(`Perpanjang mengirim PATCH expire_date=${newExp} ke /keys/${k} …`);
       await req('PATCH',`/keys/${k}.json`,{expire_date:newExp});
-      log(`Key ${k} diperpanjang +${days} hari: ${cur.expire_date||'-'} -> ${newExp}`);
+      const chk=await req('GET',`/keys/${k}.json`);
+      log(`Perpanjang selesai ${k}: expire="${(chk&&chk.expire_date)||''}"`);
       await loadAll(true);
     }
     if(b.dataset.act==='unbind'){
@@ -427,12 +478,12 @@ $('btnImp').onclick=()=>guard(async()=>{
       if(v.bind_id==null) v.bind_id='';
     }
   }
-  if(!confirm('TIMPA seluruh root RTDB dengan JSON ini? Data sekarang hilang.'))return;
+  if(!await confirmAsk('Import Timpa Root','TIMPA seluruh root RTDB dengan JSON ini? Data sekarang hilang.'))return;
   await req('PUT','/.json',data); log('Import selesai.'); await loadAll();
 });
 $('btnCopyR').onclick=()=>guard(async()=>{await navigator.clipboard.writeText($('rules').value);log('Rules disalin. Tempel di Firebase Console > Realtime Database > Rules, lalu Publish.');});
 (function init(){
-  $('ne').value=todayStr();
+  $('ne').value=todayStr(); $('bulkE').value=todayStr();
   const s=sessionStorage.getItem('sahpoe_secret'), d=sessionStorage.getItem('sahpoe_db');
   if(d){SESS.db=d; $('loginDb').value=d;}
   if(s){SESS.secret=s; $('loginSecret').value=s;}
