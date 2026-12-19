@@ -52,17 +52,17 @@ public class MainActivity extends Activity {
         s.setDisplayZoomControls(false);
         s.setAllowFileAccess(true);
         s.setAllowContentAccess(false);
-        s.setAllowUniversalAccessFromFileURLs(false);
-        s.setAllowFileAccessFromFileURLs(false);
+        s.setAllowUniversalAccessFromFileURLs(true);
+        s.setAllowFileAccessFromFileURLs(true);
 
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                return url != null && url.startsWith("data:");
+                return url != null && (url.startsWith("data:") || url.startsWith("file:///android_asset/"));
             }
         });
         web.setWebChromeClient(new WebChromeClient());
-        web.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null);
+        web.loadDataWithBaseURL("file:///android_asset/", html, "text/html", "UTF-8", null);
     }
 
     @Override
