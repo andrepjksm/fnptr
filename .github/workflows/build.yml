@@ -61,15 +61,14 @@ jobs:
           cat > build/proguard.pro <<'EOF'
           -keep class com.sahpoe.panel.MainActivity { public <init>(...); }
           EOF
+          ls build/classes/com/sahpoe/panel/
           java -cp $ANDROID_HOME/build-tools/35.0.0/lib/d8.jar com.android.tools.r8.R8 \
             --release \
             --pg-conf build/proguard.pro \
             --pg-map-output build/mapping.txt \
             --lib $ANDROID_HOME/platforms/android-34/android.jar \
             --output build/dexout \
-            build/classes/com/sahpoe/panel/MainActivity.class \
-            build/classes/com/sahpoe/panel/MainActivity\$1.class \
-            build/classes/com/sahpoe/panel/MainActivity\$2.class
+            build/classes/com/sahpoe/panel/*.class
           ls -lh build/dexout/classes.dex
 
       - name: Generate Rust binding dari mapping
