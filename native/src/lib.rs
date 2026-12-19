@@ -238,23 +238,29 @@ unsafe fn read_asset(env: *mut JNIEnv, activity: jobject, name: &str) -> Option<
     let call_obj2: unsafe extern "system" fn(*mut JNIEnv, jobject, *mut c_void, jstring) -> jobject =
         std::mem::transmute(*vt.add(34));
     let stream = call_obj2(env, am, open_id, jname);
-    // read() loop via ByteArrayOutputStream would need many calls; use InputStream.read([B)III? pakai readAllBytes Java 9+
+    // read() loop aman di semua Android API: read([B)I berulang, bukan readAllBytes (API 33+).
     let stream_cls = get_object_class(env, stream);
-    let read_all = get_method_id(env, stream_cls, b"readAllBytes\0".as_ptr() as *const c_char,
-        b"()[B\0".as_ptr() as *const c_char);
-    let bytes_obj = call_obj(env, stream, read_all);
-    // GetByteArrayElements idx 184, GetArrayLength idx 171, Release idx 192 (header resmi: urut+4 reserved)
-    let get_len: unsafe extern "system" fn(*mut JNIEnv, jobject) -> usize =
-        std::mem::transmute(*vt.add(171));
-    let get_elems: unsafe extern "system" fn(*mut JNIEnv, jobject, *mut u8) -> *mut i8 =
+    let read_id = get_method_id(env, stream_cls, b"read\0".as_ptr() as *const c_char,
+        b"([B)I\0".as_ptr() as *const c_char);
+    let new_byte_array: unsafe extern "system" fn(*mut JNIEnv, usize) -> jobject =
+        std::mem::transmute(*vt.add(176));
+    let get_elems2: unsafe extern "system" fn(*mut JNIEnv, jobject, *mut u8) -> *mut i8 =
         std::mem::transmute(*vt.add(184));
-    let rel: unsafe extern "system" fn(*mut JNIEnv, jobject, *mut i8, c_int) =
+    let rel2: unsafe extern "system" fn(*mut JNIEnv, jobject, *mut i8, c_int) =
         std::mem::transmute(*vt.add(192));
-    let n = get_len(env, bytes_obj);
-    let p = get_elems(env, bytes_obj, ptr::null_mut());
-    if p.is_null() { return None; }
-    let out = std::slice::from_raw_parts(p as *const u8, n).to_vec();
-    rel(env, bytes_obj, p, 0);
+    let call_int_id: unsafe extern "system" fn(*mut JNIEnv, jobject, *mut c_void, jobject) -> c_int =
+        std::mem::transmute(*vt.add(49));
+    let mut out: Vec<u8> = Vec::new();
+    loop {
+        let buf = new_byte_array(env, 8192);
+        let nread = call_int_id(env, stream, read_id, buf);
+        if nread <= 0 { break; }
+        let p = get_elems2(env, buf, ptr::null_mut());
+        if p.is_null() { return None; }
+        let chunk = std::slice::from_raw_parts(p as *const u8, nread as usize);
+        out.extend_from_slice(chunk);
+        rel2(env, buf, p, 0);
+    }
     Some(out)
 }
 

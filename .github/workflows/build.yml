@@ -95,12 +95,13 @@ jobs:
             --manifest app/AndroidManifest.xml \
             --auto-add-overlay \
             -A build/assets \
-            -A build/lib \
             --min-sdk-version 21 --target-sdk-version 34
           python3 - <<'PY'
-          import zipfile, glob
+          import zipfile
           z = zipfile.ZipFile('build/panel_unsigned.apk', 'a', zipfile.ZIP_DEFLATED)
           z.write('build/dexout/classes.dex', 'classes.dex')
+          z.write('build/lib/arm64-v8a/libsahpoe_native.so', 'lib/arm64-v8a/libsahpoe_native.so')
+          z.write('build/lib/armeabi-v7a/libsahpoe_native.so', 'lib/armeabi-v7a/libsahpoe_native.so')
           z.close()
           print(zipfile.ZipFile('build/panel_unsigned.apk').namelist())
           PY
