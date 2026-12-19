@@ -58,7 +58,14 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                return url != null && (url.startsWith("data:") || url.startsWith("file:///android_asset/"));
+                if (url == null) return true;
+                // true = blokir navigasi. Halaman panel sendiri WAJIB false agar termuat.
+                return !(url.startsWith("data:") || url.startsWith("file:///android_asset/"));
+            }
+            @Override
+            @SuppressWarnings("deprecation")
+            public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
+                Toast.makeText(MainActivity.this, "Gagal memuat: " + description, Toast.LENGTH_LONG).show();
             }
         });
         web.setWebChromeClient(new WebChromeClient());
